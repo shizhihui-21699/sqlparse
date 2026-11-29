@@ -1,7 +1,12 @@
 Development Version
 -------------------
 
-Nothing yet.
+* IMPORTANT: Dollar signs are now escaped in the `php` output format. PHP
+  interpolates `$name`, `${expr}` and `{$name}` inside double-quoted strings,
+  so SQL text such as a literal `'${system("id")}'` ended up as executable
+  PHP code when the generated snippet was run. Only `$` is escaped, so
+  PostgreSQL dollar-quoted literals (`$$...$$`, `$tag$...$tag$`) still round
+  trip unchanged once the PHP string is evaluated.
 
 
 Release 0.6.0 (Aug 13, 2026)

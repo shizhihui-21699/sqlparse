@@ -116,8 +116,19 @@ class OutputPHPFilter(OutputFilter):
             # Escape backslashes before quotes so a backslash preceding a
             # quote cannot break out of the generated string literal
             # (GHSA-3496-9g83-7v6x).
+            #
+            # PHP interpolates variables and expressions inside
+            # double-quoted strings, so every dollar sign has to be escaped
+            # as well: ``$name``, ``${expr}`` and ``{$name}`` would otherwise
+            # be evaluated when the generated snippet runs, turning SQL text
+            # into PHP code (for example a literal ``${system('id')}`` would
+            # call system()). Escaping is done last so a backslash written by
+            # the SQL cannot combine with an unescaped dollar sign.
             else:
-                token.value = token.value.replace('\\', '\\\\').replace('"', '\\"')
+                token.value = (token.value
+                               .replace('\\', '\\\\')
+                               .replace('"', '\\"')
+                               .replace('$', '\\$'))
 
             # Put the token
             yield sql.Token(T.Text, token.value)

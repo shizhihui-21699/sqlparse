@@ -516,3 +516,35 @@ def limit_recursion():
 def test_max_recursion(limit_recursion):
     with pytest.raises(SQLParseError):
         sqlparse.parse('[' * 1000 + ']' * 1000)
+
+
+def test_php_output_escapes_dollar_signs():
+    # Incident regression: a user-supplied WHERE literal written as
+    # ``'${system('id')}'`` ended up in a PHP double-quoted migration script
+    # generated with ``sqlformat -l php`` and was evaluated when the script
+    # ran, executing the command on the server.  Every dollar sign from the
+    # SQL is escaped, so the snippet only ever holds a literal.
+    sql = "select * from users where name = '${system('id')}';"
+    out = sqlparse.format(sql, output_format='php')
+    assert out == (
+        r"""$sql = "select * from users where name = '\${system('id')}';";""")
+    # No dollar sign may survive inside the generated string literal
+    # (the only bare ``$`` is the leading ``$sql`` variable name).
+    literal = out.split('"', 1)[1].rsplit('"', 1)[0]
+    assert '$' not in literal.replace('\\$', '')
+
+    # The same SQL through the Python format is not interpolated by Python,
+    # but keep both in sync so a future change cannot silently reintroduce
+    # the problem there.
+    py = sqlparse.format(sql, output_format='python')
+    assert py == (
+        r"""sql = 'select * from users where name = \'${system(\'id\')}\';'""")
+
+
+def test_php_output_preserves_dollar_quoted_strings():
+    # PostgreSQL dollar-quoted literals must reach PHP unchanged after the
+    # only difference is the escaping of $ inside the generated string.
+    for stmt in ('select $$a$$', 'select $tag$a$tag$'):
+        out = sqlparse.format(stmt, output_format='php')
+        escaped = stmt.replace('$', '\\$')
+        assert out == f'$sql = "{escaped}";'

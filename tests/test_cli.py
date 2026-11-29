@@ -204,3 +204,25 @@ def test_cli_error_handling_continues(tmpdir, capsys):
     assert "select * from baz" in file3.read()
     _, err = capsys.readouterr()
     assert "Failed to read" in err
+
+
+def test_cli_php_output_escapes_dollar(tmpdir, capsys):
+    """Regression: `sqlformat -l php` must not emit interpolatable `$`.
+
+    A user-supplied SQL literal such as ``'${system('id')}'`` used to end up
+    verbatim inside a PHP double-quoted string, so running the generated
+    migration executed the command on the server.
+    """
+    test_file = tmpdir.join("incident.sql")
+    test_file.write("select * from users where name = '${system('id')}';")
+
+    result = sqlparse.cli.main([str(test_file), '-l', 'php'])
+
+    assert result == 0
+    out, _ = capsys.readouterr()
+    assert out == (
+        r"""$sql = "select * from users where name = '\${system('id')}';";""")
+    # Inside the generated string literal every dollar sign is escaped; the
+    # only bare one is the leading `$sql` variable name.
+    literal = out.split('"', 1)[1].rsplit('"', 1)[0]
+    assert '$' not in literal.replace('\\$', '')

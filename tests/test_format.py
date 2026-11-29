@@ -705,6 +705,41 @@ class TestOutputFormat:
         f = lambda sql: sqlparse.format(sql, output_format='php')
         assert f(sql) == '$sql = "select \'\\\\foo\\\\\'";'
 
+    def test_php_escapes_dollar_signs(self):
+        # PHP interpolates variables and expressions inside double-quoted
+        # strings.  A dollar sign coming from the SQL must be escaped,
+        # otherwise SQL text becomes PHP code when the snippet is executed
+        # (the incident statement's literal ``${system('id')}`` called
+        # system()).
+        sql = "select * from users where name = '${system('id')}';"
+        f = lambda sql: sqlparse.format(sql, output_format='php')
+        assert f(sql) == (
+            r"""$sql = "select * from users where name = '\${system('id')}';";""")
+
+        # Plain PHP variable interpolation is escaped as well.
+        sql = "select * from t where a = '$name'"
+        assert f(sql) == '$sql = "select * from t where a = \'\\$name\'";'
+
+    def test_php_keeps_dollar_quoted_strings(self):
+        # PostgreSQL dollar-quoted literals ($$...$$ and $tag$...$tag$) must
+        # survive both escaping and PHP evaluation unchanged.  Only the
+        # dollars are escaped in the snippet, so the resulting PHP string
+        # still holds the original statement.
+        for sql in ('select $$hello $$',
+                    "select $tag$it's $$ x$tag$"):
+            out = sqlparse.format(sql, output_format='php')
+            expected = sql.replace('\\', '\\\\').replace('"', '\\"') \
+                          .replace('$', '\\$')
+            assert out == f'$sql = "{expected}";'
+
+    def test_php_dollar_escaping_does_not_affect_python(self):
+        # The Python formatter uses single quotes; a dollar sign is inert
+        # there, so the output must stay unchanged.
+        sql = "select * from users where name = '${system('id')}';"
+        f = lambda sql: sqlparse.format(sql, output_format='python')
+        assert f(sql) == (
+            r"""sql = 'select * from users where name = \'${system(\'id\')}\';'""")
+
     def test_sql(self):
         # "sql" is an allowed option but has no effect
         sql = 'select * from foo;'
